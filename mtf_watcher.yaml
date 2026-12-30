@@ -1,0 +1,66 @@
+name: Final MTF & Rally Watcher
+
+on:
+  schedule:
+    # సోమవారం–శుక్రవారం: ~8:35 AM, 9:25 AM, 1:15 PM, 6:15 PM IST
+    - cron: "5 3 * * 1-5"
+    - cron: "55 3 * * 1-5"
+    - cron: "45 7 * * 1-5"
+    - cron: "45 12 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  run-watcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run final pipeline
+        env:
+          # API & Telegram Secrets
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+
+          # General Alert & Trade Settings
+          MIN_MTF_SCORE: "7"
+          MAX_AI_CALLS_PER_RUN: "30"
+          MTF_SAMPLE_CAPITAL: "50000"    # మీ సాధారణ సొంత క్యాపిటల్ (₹)
+          MTF_HOLD_DAYS: "10"            # అంచనా హోల్డింగ్ రోజులు
+
+          # Zerodha MTF Config (స్టాండర్డ్ రేట్లు — అవసరమైతే ఇక్కడే మార్చుకోండి)
+          ZERODHA_LEVERAGE: "4.0"
+          ZERODHA_DAILY_INT_PCT: "0.040"
+          ZERODHA_BROK_PCT: "0.30"
+          ZERODHA_BROK_CAP: "20.0"
+          ZERODHA_BROK_MIN: "0.0"
+          ZERODHA_PLEDGE_ROUNDTRIP: "30.0"
+
+          # Angel One MTF Config (స్టాండర్డ్ రేట్లు — అవసరమైతే ఇక్కడే మార్చుకోండి)
+          ANGELONE_LEVERAGE: "4.0"
+          ANGELONE_DAILY_INT_PCT: "0.041"
+          ANGELONE_BROK_PCT: "0.10"
+          ANGELONE_BROK_CAP: "20.0"
+          ANGELONE_BROK_MIN: "2.0"
+          ANGELONE_PLEDGE_ROUNDTRIP: "40.0"
+        run: python pipeline.py
+
+      - name: Save deduplication state
+        run: |
+          git config user.name "mtf-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if [ -d state ]; then
+            git add state/
+            git diff --cached --quiet || (git commit -m "chore: update watcher state" && git push)
+          fi
